@@ -119,6 +119,66 @@ try {
   })()`);
   assert.ok(clientWidth >= 300 && scrollWidth <= clientWidth + 1,
     "Composer at " + clientWidth + "px renders with scroll width " + scrollWidth + "px");
+  const draftText = [
+    "A multi-line draft fixture " + Date.now(),
+    ...Array.from({ length: 14 }, (_, index) => "Line " + index + " wraps onto the next line at phone width."),
+    "Last line remains reachable."
+  ].join("\n");
+  await evaluate(`(() => {
+    const nav = document.createElement('nav');
+    nav.className = 'mobile-navbar';
+    nav.id = 'postiz-test-obsidian-nav';
+    nav.style.cssText = 'position:fixed;bottom:16px;left:24px;right:24px;height:48px;display:block;visibility:visible;opacity:1';
+    document.body.append(nav);
+    const editor = document.querySelector('.pzd-editor');
+    editor.value = ${JSON.stringify(draftText)};
+    editor.dispatchEvent(new Event('input'));
+    window.dispatchEvent(new Event('resize'));
+    return true;
+  })()`);
+  const navClear = () => evaluate(`(() => {
+    const nav = document.querySelector('#postiz-test-obsidian-nav').getBoundingClientRect();
+    const footer = document.querySelector('.pzd-phone-tools').getBoundingClientRect();
+    return footer.bottom <= nav.top - 5;
+  })()`);
+  await until(navClear, "composer tools clear the Obsidian navigation bar");
+  await evaluate(`(() => {
+    const nav = document.querySelector('#postiz-test-obsidian-nav');
+    nav.style.bottom = '24px';
+    nav.dispatchEvent(new TransitionEvent('transitionend', { bubbles: true }));
+    return true;
+  })()`);
+  await until(navClear, "composer follows an Obsidian navigation bar transition");
+  assert.equal(await evaluate(`(() => {
+    const editor = document.querySelector('.pzd-editor');
+    return editor.clientHeight > 250 && editor.scrollHeight <= editor.clientHeight + 1;
+  })()`), true, "wrapped multi-line caption fits in the editor");
+  await activate("Preview");
+  await until(navClear, "preview tools clear the Obsidian navigation bar");
+  assert.equal(await evaluate(`(() => {
+    const main = document.querySelector('.pzd-main');
+    const preview = main.querySelector('.pzd-post-preview');
+    main.scrollTop = main.scrollHeight;
+    return preview.textContent === ${JSON.stringify(draftText)} && main.scrollTop > 0 &&
+      preview.getBoundingClientRect().bottom <= main.getBoundingClientRect().bottom + 1;
+  })()`), true, "long preview can be scrolled to the last line");
+  await activate("Edit");
+  const keyboardBottom = await evaluate(`(() => {
+    const root = document.querySelector('.pzd-root');
+    const field = root.querySelector('.pzd-editor');
+    field.focus({preventScroll: true});
+    field.setSelectionRange(0, 0);
+    const height = Math.floor(root.getBoundingClientRect().top) + 300;
+    document.documentElement.style.setProperty('--keyboard-height', (innerHeight - height) + 'px');
+    return height;
+  })()`);
+  await until(() => evaluate(`(() => {
+    const header = document.querySelector('.pzd-phone-composer-header').getBoundingClientRect();
+    const region = document.querySelector('.pzd-main').getBoundingClientRect();
+    const footer = document.querySelector('.pzd-phone-tools').getBoundingClientRect();
+    return header.bottom <= region.top + 1 && region.bottom <= footer.top + 1 &&
+      footer.height > 0 && footer.bottom <= ${keyboardBottom} + 1;
+  })()`), "editing tools fit beneath the draft and above the keyboard");
   const editingHeight = await evaluate(`(() => {
     const root = document.querySelector('.pzd-root');
     const field = root.querySelector('.pzd-editor');
@@ -139,7 +199,7 @@ try {
       const root = document.querySelector('.pzd-root');
       return { classes: root.className, body: document.body.classList.contains('is-mobile'),
         focus: document.activeElement.className, top: root.getBoundingClientRect().top, bottom: root.getBoundingClientRect().bottom,
-        maxHeight: getComputedStyle(root).maxBlockSize, inline: root.style.getPropertyValue('--pzd-editing-height'),
+        maxHeight: getComputedStyle(root).maxBlockSize, inline: root.style.getPropertyValue('--pzd-visible-height'),
         visual: [visualViewport.offsetTop, visualViewport.height], area: root.querySelector('.pzd-area').className };
     })()`);
     throw Error(error.message + ": " + JSON.stringify(layout));
@@ -153,18 +213,22 @@ try {
   })()`), true, "focused editor stays visible with its selection above the keyboard");
   await evaluate(`(() => {
     window.postizKeyboardTestField.blur();
+    document.documentElement.style.removeProperty('--keyboard-height');
     delete window.visualViewport.height;
     window.visualViewport.dispatchEvent(new Event('resize'));
     return true;
   })()`);
-  await until(() => evaluate("document.querySelector('.pzd-root')?.getBoundingClientRect().bottom > " + editingHeight),
-    "composer expands after dismissing the keyboard");
-  console.log("Passed: narrow desktop drawer, phone publishing home, scheduled agenda, planned post, and focused editor above the keyboard.");
+  await until(() => evaluate("document.querySelector('.pzd-root')?.getBoundingClientRect().bottom > " + keyboardBottom),
+    "composer expands below the keyboard edge after dismissal");
+  await until(navClear, "tools return above the Obsidian navigation bar");
+  console.log("Passed: mobile publishing and agenda, Obsidian navigation clearance, keyboard layout, and a scrollable multi-line preview.");
 } finally {
   await evaluate(`(() => {
     window.postizKeyboardTestField?.blur();
     delete window.postizKeyboardTestField;
     delete window.visualViewport.height;
+    document.documentElement.style.removeProperty('--keyboard-height');
+    document.querySelector('#postiz-test-obsidian-nav')?.remove();
     window.visualViewport.dispatchEvent(new Event('resize'));
     document.body.classList.toggle('is-mobile', ${wasMobile});
     return true;

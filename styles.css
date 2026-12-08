@@ -429,17 +429,17 @@ button.pzd-button:disabled { opacity: 0.48; cursor: default; }
   .pzd-root .pzd-controls-footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem 0.65rem; }
 }
 
-.is-mobile .pzd-root.pzd-write:has(.pzd-area:not(.with-sidebar)) {
-  max-block-size: var(--pzd-editing-height, none);
+.is-mobile .pzd-root.pzd-write:not(.pzd-phone):has(.pzd-area:not(.with-sidebar)) {
+  max-block-size: var(--pzd-visible-height, none);
   overflow-y: auto;
 }
 
-.is-mobile .pzd-root.pzd-write .pzd-area:not(.with-sidebar) {
+.is-mobile .pzd-root.pzd-write:not(.pzd-phone) .pzd-area:not(.with-sidebar) {
   flex: 1 0 auto;
   grid-template-rows: auto;
 }
 
-.is-mobile .pzd-root.pzd-write .pzd-area:not(.with-sidebar) .pzd-main {
+.is-mobile .pzd-root.pzd-write:not(.pzd-phone) .pzd-area:not(.with-sidebar) .pzd-main {
   overflow: visible;
 }
 
@@ -452,6 +452,7 @@ button.pzd-button:disabled { opacity: 0.48; cursor: default; }
 .pzd-root.pzd-phone {
   --pzd-phone-gutter: clamp(12px, 4cqi, 20px);
   --pzd-phone-radius: var(--radius-l);
+  max-block-size: var(--pzd-visible-height, none);
 }
 
 .pzd-phone .pzd-button,
@@ -579,6 +580,7 @@ button.pzd-button:disabled { opacity: 0.48; cursor: default; }
 
 .pzd-phone.pzd-phone-compose .pzd-main {
   padding-inline: var(--pzd-phone-gutter);
+  scroll-padding-block: 0.6rem;
 }
 
 .pzd-phone.pzd-phone-compose .pzd-writing {
@@ -615,15 +617,56 @@ button.pzd-button:disabled { opacity: 0.48; cursor: default; }
 }
 
 .pzd-phone .pzd-editor-card:focus-within { box-shadow: none; }
-.pzd-phone textarea.pzd-editor {
-  min-height: clamp(6rem, 21vh, 11rem);
+.pzd-phone .pzd-phone-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-block-size: 3.5rem;
+}
+
+.pzd-phone .pzd-phone-field:has(.pzd-editor) {
+  min-block-size: 6rem;
+}
+
+.pzd-phone .pzd-phone-field > textarea,
+.pzd-phone .pzd-phone-field-measure {
+  box-sizing: border-box;
+  padding: 0.25rem 2px;
+  font: inherit;
+  font-size: max(16px, var(--font-ui-small));
+  line-height: 1.57;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pzd-phone .pzd-phone-field > textarea {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  min-height: 0;
+  field-sizing: fixed;
+}
+
+.pzd-phone .pzd-phone-field-measure {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.pzd-phone.pzd-phone-compose.pzd-short-viewport {
+  overflow-y: auto;
+}
+
+.pzd-phone.pzd-phone-compose.pzd-short-viewport .pzd-area {
+  flex: 1 0 auto;
+  grid-template-rows: auto;
+}
+
+.pzd-phone.pzd-phone-compose.pzd-short-viewport .pzd-main {
+  overflow: visible;
 }
 
 .pzd-phone .pzd-phone-tools {
-  position: sticky;
-  inset-block-end: 0;
   flex: none;
-  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -642,7 +685,6 @@ button.pzd-button:disabled { opacity: 0.48; cursor: default; }
 .pzd-phone .pzd-phone-tools .pzd-button { min-width: 44px; }
 .pzd-phone .pzd-phone-tools .pzd-controls-footer { margin: 0; justify-items: start; }
 .pzd-phone .pzd-phone-tools .pzd-counts { justify-content: flex-start; gap: 0.15rem 0.4rem; }
-.pzd-phone.pzd-short-keyboard .pzd-phone-tools { position: static; }
 
 @media (pointer: coarse) {
   .pzd-root .pzd-button, .pzd-root button.pzd-draft { min-height: 44px; }

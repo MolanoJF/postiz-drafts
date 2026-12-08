@@ -34,6 +34,10 @@ The iPhone test exposed an editor that vanished while the keyboard was open. The
 
 The phone flow has a publishing home, a scheduled agenda grouped by day, and a separate composer. The phone-sized Obsidian test covers navigation, touch targets, the weekly agenda, saving and reopening a planned draft, and keeping the editor visible above the simulated keyboard. The native iPhone retest is pending.
 
+## Obsidian mobile controls in 0.5.1
+
+The iPhone test showed the keyboard leaving the composer action row over the draft and Obsidian's navigation bar covering the status. The editor and preview now scroll between the composer header and action row. The viewport calculation reserves space for visible Obsidian controls and responds to the host's keyboard height. The phone-sized Obsidian test covers the bottom bar, keyboard opening and dismissal, long drafts, and the last line of a scrollable preview. Native verification of this build is pending.
+
 ## Postiz container contract
 
 Use a locally available Postiz image and keep the container disconnected from your production service. This PowerShell example uses a temporary catalog and runs the controller with no database or OAuth credentials. The command exits nonzero if a payload fails, including the known Kick scheduling rejection.

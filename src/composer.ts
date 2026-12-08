@@ -79,6 +79,7 @@ export class Composer extends ItemView {
   private sendButton?: HTMLButtonElement;
   private moreDeliveryButton?: HTMLButtonElement;
   private scheduleButton?: HTMLButtonElement;
+  private updateMobileViewport?: () => void;
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: PostizDrafts) {
     super(leaf);
@@ -130,7 +131,7 @@ export class Composer extends ItemView {
     const viewWindow = this.contentEl.ownerDocument.defaultView;
     if (viewWindow) {
       this.registerDomEvent(viewWindow, "resize", updateLayout);
-      this.watchEditingViewport(viewWindow);
+      this.watchMobileViewport(viewWindow);
     }
     this.render();
     await this.reloadList();
@@ -151,50 +152,92 @@ export class Composer extends ItemView {
     this.registerEvent(this.app.vault.on("delete", refresh));
   }
 
-  private watchEditingViewport(viewWindow: Window) {
+  private watchMobileViewport(viewWindow: Window) {
     const viewport = viewWindow.visualViewport;
-    if (!viewport) return;
     const root = this.contentEl;
+    const doc = root.ownerDocument;
+    const hostDocks = ".mobile-navbar, .mobile-toolbar";
+    const observedDocks = new WeakSet<EventTarget>();
+    let fullHeight: number | undefined;
+    let layoutWidth = viewWindow.innerWidth;
     let queued = false;
     const queueUpdate = () => {
-      if (queued || !root.ownerDocument.body.classList.contains("is-mobile")) return;
+      if (queued || !doc.body.classList.contains("is-mobile")) return;
       queued = true;
       queueMicrotask(() => {
         queued = false;
         if (this.closed) return;
-        const field = root.ownerDocument.activeElement;
-        if (!field?.matches("textarea.pzd-editor, textarea.pzd-reply") || !root.contains(field)) {
-          root.style.removeProperty("--pzd-editing-height");
-          root.removeClass("pzd-short-keyboard");
+        const active = doc.activeElement;
+        const field = active?.matches("textarea.pzd-editor, textarea.pzd-reply") && root.contains(active) ? active : null;
+        if (!root.hasClass("pzd-phone") && !field) {
+          root.style.removeProperty("--pzd-visible-height");
+          root.removeClass("pzd-short-viewport");
           return;
         }
-        const top = root.getBoundingClientRect().top;
-        const visibleTop = Math.max(top, viewport.offsetTop);
-        const visibleBottom = viewport.offsetTop + viewport.height;
-        const height = Math.floor(visibleBottom - top);
+
+        if (layoutWidth !== viewWindow.innerWidth) {
+          layoutWidth = viewWindow.innerWidth;
+          fullHeight = undefined;
+        }
+        const keyboardHeight = Number.parseFloat(viewWindow.getComputedStyle(root).getPropertyValue("--keyboard-height")) || 0;
+        if (keyboardHeight === 0) fullHeight = viewWindow.innerHeight;
+        const bounds = root.getBoundingClientRect();
+        const viewportTop = viewport?.offsetTop ?? 0;
+        let bottom = viewportTop + (viewport?.height ?? viewWindow.innerHeight);
+        if (keyboardHeight > 0 && fullHeight !== undefined) bottom = Math.min(bottom, fullHeight - keyboardHeight);
+        for (const dock of Array.from(doc.querySelectorAll(hostDocks))) {
+          if (!observedDocks.has(dock)) {
+            observedDocks.add(dock);
+            geometry.observe(dock);
+          }
+          const box = dock.getBoundingClientRect();
+          if (!box.width || !box.height || box.right <= bounds.left || box.left >= bounds.right ||
+              box.top < bounds.top || box.top >= bottom) continue;
+          const style = viewWindow.getComputedStyle(dock);
+          if (style.visibility === "hidden" || Number(style.opacity) === 0) continue;
+          bottom = Math.min(bottom, box.top - 6);
+        }
+        const height = Math.floor(bottom - bounds.top);
         if (height <= 0) return;
         const size = height + "px";
-        if (root.style.getPropertyValue("--pzd-editing-height") === size) return;
-        root.style.setProperty("--pzd-editing-height", size);
-        root.toggleClass("pzd-short-keyboard", height < 210);
-
-        // Move only this pane so the Obsidian header and the native keyboard stay in place.
-        const bounds = field.getBoundingClientRect();
-        const textBottom = bounds.top + Math.min(bounds.height, 32);
-        if (bounds.bottom <= visibleTop || textBottom > visibleBottom) {
-          root.scrollTop += bounds.top - visibleTop - 12;
+        const resized = root.style.getPropertyValue("--pzd-visible-height") !== size;
+        if (resized) root.style.setProperty("--pzd-visible-height", size);
+        root.toggleClass("pzd-short-viewport", height < 225);
+        if (field && resized) {
+          const scroll = root.hasClass("pzd-phone-compose") && height >= 225
+            ? root.querySelector<HTMLElement>(".pzd-main") ?? root : root;
+          const region = scroll.getBoundingClientRect();
+          const text = field.getBoundingClientRect();
+          const visibleTop = Math.max(viewportTop, region.top);
+          if (text.bottom <= visibleTop || text.top + Math.min(text.height, 32) > Math.min(bottom, region.bottom)) {
+            scroll.scrollTop += text.top - visibleTop - 12;
+          }
         }
       });
     };
+    const geometry = new ResizeObserver(queueUpdate);
+    if (root.parentElement) geometry.observe(root.parentElement);
+    const attributes = new MutationObserver(queueUpdate);
+    for (const element of [doc.documentElement, doc.body, root.closest(".app-container")]) {
+      if (element) attributes.observe(element, { attributes: true, attributeFilter: ["class", "style"] });
+    }
+    this.updateMobileViewport = queueUpdate;
+    this.registerDomEvent(viewWindow, "resize", queueUpdate);
     this.registerDomEvent(root, "focusin", queueUpdate);
     this.registerDomEvent(root, "focusout", queueUpdate);
-    viewport.addEventListener("resize", queueUpdate);
-    viewport.addEventListener("scroll", queueUpdate);
+    this.registerDomEvent(doc.body, "transitionend", event => {
+      if (event.target && observedDocks.has(event.target)) queueUpdate();
+    }, true);
+    viewport?.addEventListener("resize", queueUpdate);
+    viewport?.addEventListener("scroll", queueUpdate);
     this.register(() => {
-      viewport.removeEventListener("resize", queueUpdate);
-      viewport.removeEventListener("scroll", queueUpdate);
-      root.style.removeProperty("--pzd-editing-height");
-      root.removeClass("pzd-short-keyboard");
+      geometry.disconnect();
+      attributes.disconnect();
+      viewport?.removeEventListener("resize", queueUpdate);
+      viewport?.removeEventListener("scroll", queueUpdate);
+      root.style.removeProperty("--pzd-visible-height");
+      root.removeClass("pzd-short-viewport");
+      this.updateMobileViewport = undefined;
     });
   }
 
@@ -317,6 +360,7 @@ export class Composer extends ItemView {
     else this.renderDesktop(root);
     this.updateAccountLabels();
     this.updateCounts();
+    this.updateMobileViewport?.();
     void this.refreshRemotePosts();
   }
 
@@ -556,11 +600,9 @@ export class Composer extends ItemView {
       return;
     }
 
-    const input = body.createEl("textarea", {
-      cls: "pzd-editor", attr: { "aria-label": channelLabel(this.channel) + " post text", placeholder: "What do you want to share?" }
-    });
-    input.value = text;
-    input.readOnly = locked;
+    const editor = this.createDraftField(body, "pzd-editor", channelLabel(this.channel) + " post text",
+      "What do you want to share?", text, locked);
+    const input = editor.input;
     const channel = this.channel;
     input.oninput = () => {
       if (channel === "shared") draft.shared = input.value;
@@ -579,6 +621,7 @@ export class Composer extends ItemView {
           action(helper, "Reset to Shared", "undo-2", () => {
             delete draft.variants[channel];
             input.value = draft.shared;
+            editor.resize();
             this.changed();
             update();
             input.focus();
@@ -593,9 +636,7 @@ export class Composer extends ItemView {
     if (threadProviders.has(channel)) replies.forEach((reply, index) => {
       const row = body.createDiv("pzd-reply-row");
       const label = channelLabel(channel) + " reply " + (index + 1);
-      const field = row.createEl("textarea", { cls: "pzd-reply", attr: { "aria-label": label, placeholder: label } });
-      field.value = reply;
-      field.readOnly = locked;
+      const { input: field } = this.createDraftField(row, "pzd-reply", label, label, reply, locked);
       field.oninput = () => {
         replies[index] = field.value;
         this.changed();
@@ -624,6 +665,23 @@ export class Composer extends ItemView {
       this.renderAttachButton(tools, Boolean(phoneTools));
     }
     action(tools, "More draft actions", "ellipsis", event => this.openMenu(event), true);
+  }
+
+  private createDraftField(parent: HTMLElement, cls: "pzd-editor" | "pzd-reply", label: string,
+    placeholder: string, value: string, locked: boolean) {
+    const phone = this.isPhone();
+    const wrapper = phone ? parent.createDiv("pzd-phone-field") : parent;
+    const input = wrapper.createEl("textarea", { cls, attr: { "aria-label": label, placeholder } });
+    input.value = value;
+    input.readOnly = locked;
+    // Matching the text independently of textarea intrinsic sizing keeps wrapped and trailing lines in the scroll area.
+    const measure = phone ? wrapper.createDiv({ cls: "pzd-phone-field-measure", attr: { "aria-hidden": "true" } }) : undefined;
+    const resize = () => measure?.setText(input.value + "\u200b");
+    if (measure) {
+      resize();
+      input.addEventListener("input", resize);
+    }
+    return { input, resize };
   }
 
   private versionChannels() {
