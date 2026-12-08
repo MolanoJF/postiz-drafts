@@ -42,10 +42,10 @@ async function verify(payloads) {
   for (const type of ["draft", "schedule"]) {
     const tested = new Set(payloads.filter(payload => payload.type === type).flatMap(payload =>
       payload.posts.map(post => post.settings.__type)));
-    assert.deepEqual(tested, new Set(providers.keys()), "Missing provider fixtures for " + type);
+    const supported = [...providers.keys()].filter(id => type === "draft" || id !== "kick");
+    assert.deepEqual(tested, new Set(supported), "Unexpected provider coverage for " + type);
   }
   let failed = 0;
-  let unavailable = 0;
   for (const payload of payloads) {
     const label = payload.type + " " + payload.posts.map(post => post.settings.__type).join(",");
     try {
@@ -54,18 +54,12 @@ async function verify(payloads) {
       console.log("PASS " + label);
     } catch (error) {
       const detail = error.getResponse?.() ?? { message: error.message };
-      if (label === "schedule kick" && detail.provider === "kick" &&
-          detail.error === "an unknown value was passed to the validate function") {
-        unavailable++;
-        console.log("UPSTREAM BLOCKER " + label, JSON.stringify(detail));
-        continue;
-      }
       failed++;
       console.error("FAIL " + label, JSON.stringify(detail));
     }
   }
-  console.log(`${payloads.length - failed - unavailable} accepted, ${unavailable} upstream blockers, ${failed} unexpected failures`);
-  return failed || unavailable ? 1 : 0;
+  console.log(`${payloads.length - failed} accepted, ${failed} failures`);
+  return failed ? 1 : 0;
 }
 
 async function main() {

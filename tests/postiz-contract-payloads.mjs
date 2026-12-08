@@ -50,7 +50,8 @@ const payloads = catalog.flatMap(({ id, schema, tools }) => {
     uploads.set(name, { id: "fixture-media", path: "https://example.test/" + name });
   }
   const capabilities = new Map([[account.id, { settings: schema, tools: [] }]]);
-  return [undefined, "2031-06-05T18:30:00Z"].map(date => {
+  const dates = id === "kick" ? [undefined] : [undefined, "2031-06-05T18:30:00Z"];
+  return dates.map(date => {
     const payload = api.createPayload(draft, [account], date, capabilities);
     api.attachUploadedMedia(payload, draft, uploads);
     return payload;

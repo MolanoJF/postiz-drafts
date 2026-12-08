@@ -26,7 +26,7 @@ test("keeps the integration identifiers returned by Postiz and rejects disabled 
   assert.deepEqual((await client.accounts()).map(channel => channel.identifier), providers);
 });
 
-for (const provider of providers) {
+for (const provider of providers.filter(provider => provider !== "kick")) {
   test(provider + " preserves channel settings and generates both supported delivery modes", () => {
     const destination = account(provider);
     const draft = api.newDraft("Shared caption.");
@@ -43,6 +43,19 @@ for (const provider of providers) {
     assert.equal(api.createPayload(draft, [destination]).type, "draft");
   });
 }
+
+test("keeps Kick draft handoff and blocks single or mixed Kick schedules before delivery", () => {
+  const kick = account("kick");
+  const x = account("x");
+  const draft = api.newDraft("Kick fixture.");
+  draft.accounts.push(kick.id);
+  const date = "2031-06-05T18:30:00Z";
+  assert.equal(api.createPayload(draft, [kick]).posts[0].settings.__type, "kick");
+  assert.throws(() => api.createPayload(draft, [kick], date), /Kick supports draft handoff/);
+  draft.accounts.push(x.id);
+  assert.equal(api.createPayload(draft, [kick, x]).posts.length, 2);
+  assert.throws(() => api.createPayload(draft, [kick, x], undefined, undefined, true), /Remove Kick/);
+});
 
 test("validates dynamic, nested settings and schedules required media only on selected channels", () => {
   const x = account("x");
@@ -98,13 +111,6 @@ test("distinguishes Postiz pre-write validation from ambiguous HTTP responses", 
     api.mockRequest(() => ({ status: 400, json }));
     await assert.rejects(client.createPost(payload), { constructor: Error, message: "Postiz returned HTTP 400." });
   }
-  const kick = account("kick");
-  const kickDraft = api.newDraft("Kick message");
-  kickDraft.accounts.push(kick.id);
-  api.mockRequest(() => ({ status: 400, json: { ...detail, provider: "kick", name: kick.name,
-    message: "an unknown value was passed to the validate function" } }));
-  await assert.rejects(client.createPost(api.createPayload(kickDraft, [kick], "2031-06-05T18:30:00Z")),
-    { constructor: api.RejectedPost, message: /can still save the post as a draft/ });
 });
 
 test("calculates X's weighted character counts without patching built-in browser APIs", () => {

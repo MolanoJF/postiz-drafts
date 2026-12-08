@@ -1,6 +1,10 @@
 # Postiz Drafts
 
-Write social drafts in Obsidian, attach media, and manage the publishing calendar in Postiz. The plugin discovers channels from your Postiz workspace, including self-hosted instances. It supports Obsidian desktop and uses the same plugin bundle for mobile. See [release verification](RELEASE.md) for tested environments.
+Write social drafts in Obsidian, attach media, and manage the publishing calendar in Postiz. The plugin discovers channels from your Postiz workspace, including self-hosted instances. This early release is available for desktop, iOS, and Android testing. See [release verification](RELEASE.md) for tested environments.
+
+## Install for testing
+
+Download the release ZIP from [GitHub Releases](https://github.com/MolanoJF/postiz-drafts/releases). To install manually on desktop, extract `main.js`, `manifest.json`, and `styles.css` into `.obsidian/plugins/postiz-drafts/` in your test vault. On a phone with [Pluscan](https://community.obsidian.md/plugins/pluscan) installed, run **Pluscan: Install from URL** and paste the direct link to the release ZIP. Enable **Postiz Drafts** under **Community plugins**.
 
 ## Connect Postiz
 
@@ -21,7 +25,7 @@ Obsidian 1.11.4 or later and a Postiz account with public API access are require
 - **Calendar** reads your Postiz workspace's weekly schedule. It shows upcoming posts, published posts, and failures in a wide week grid or a narrow agenda. Select a queued post to move it back to a Postiz draft and cancel its publication. Use **Scheduled** for the next 90 days and **History** for publication activity from the last 30 days while writing.
 - On phones, **Publish** shows drafts and publishing activity, and **Scheduled** shows the weekly queue by day. Tap a suggested time to plan a draft. The time is saved with the draft and can be changed when you review it before scheduling.
 
-Channels, schemas, and visibility depend on the connected Postiz instance and the access granted by each platform. New provider identifiers discovered through the API can use the same workflow. Postiz v2.26.0 accepts Kick drafts and rejects Kick scheduling because of a server-side validation error. See [release verification](RELEASE.md) for the tested versions and channels.
+Channels, schemas, and visibility depend on the connected Postiz instance and the access granted by each platform. Kick supports draft handoff only in this release. To schedule a post to other channels, deselect Kick before opening the scheduling review.
 
 ## Data and network use
 

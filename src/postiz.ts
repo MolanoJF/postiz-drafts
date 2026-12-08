@@ -40,6 +40,9 @@ export function createPayload(draft: Draft, accounts: Account[], scheduledFor?: 
     accounts.length !== draft.accounts.length || !accounts.every(account => draft.accounts.includes(account.id))) {
     throw Error("Choose available Postiz accounts before sending.");
   }
+  if ((scheduling || scheduledFor) && accounts.some(account => account.identifier === "kick")) {
+    throw Error("Kick supports draft handoff in this version. Remove Kick from the selected accounts to schedule the others.");
+  }
   const posts = accounts.map(account => {
     const channel = account.identifier;
     const label = providerName(channel);
@@ -264,9 +267,6 @@ export class PostizClient {
       const { statusCode, provider, name, message } = detail ?? {};
       if (statusCode === 400 && typeof name === "string" && typeof message === "string" && message.trim() &&
           typeof provider === "string" && payload.posts.some(post => post.settings.__type === provider)) {
-        if (provider === "kick" && message === "an unknown value was passed to the validate function") {
-          throw new RejectedPost("Postiz could not validate Kick scheduling on this server. You can still save the post as a draft.");
-        }
         throw new RejectedPost(providerName(provider) + ": " + message.trim().slice(0, 500));
       }
     }

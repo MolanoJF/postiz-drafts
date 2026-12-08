@@ -38,18 +38,19 @@ The phone flow has a publishing home, a scheduled agenda grouped by day, and a s
 
 The iPhone test showed the keyboard leaving the composer action row over the draft and Obsidian's navigation bar covering the status. The editor and preview now scroll between the composer header and action row. The viewport calculation reserves space for visible Obsidian controls and responds to the host's keyboard height. The phone-sized Obsidian test covers the bottom bar, keyboard opening and dismissal, long drafts, and the last line of a scrollable preview. The updated layout was confirmed in the native iPhone app.
 
-## Remaining release checks
+## First public test release
 
-The 0.5.1 archive matches a clean checkout build byte for byte. Lint, all 44 tests, and release asset verification passed. The Obsidian directory snapshot on 2026-12-08 had no conflicting plugin ID or name.
+Version 0.5.2 makes the plugin available for desktop, iOS, and Android testing. Kick supports draft handoff. Scheduling remains available to the other validated channels.
 
-1. Verify the Postiz provider contract against the latest supported Postiz image in isolation. The Kick fix candidate removes the empty DTO registration from the Kick provider. Verify a scheduled Kick payload against a build with the upstream fix.
-2. Run Obsidian natively on Android and verify vault install, Secret Storage, autosave, media picker, keyboard layout, and the scheduling round trip. The iPhone layout passed on-device. The iPhone image upload, schedule, and cancellation round trip still needs direct evidence. Verify the manifest's declared minimum Obsidian version before submission.
-3. Verify live delivery in approved test accounts. Cover text, image upload, required video, and an integration that depends on channel-specific lookups. Record the provider, media type, Postiz version, and final platform outcome.
-4. Review the public repository contents and publish the tested assets after approval. Keep the provider contract results and device evidence with the release notes.
+After installing the public build:
+
+1. Verify install, Secret Storage, autosave, media selection, keyboard layout, and schedule and cancellation on iOS and Android.
+2. Verify live delivery in approved test accounts for text, images, required video, and an integration with channel-specific lookups. Record the provider, media type, Postiz version, and platform outcome.
+3. Recheck the provider contract on newer Postiz builds. Verify a scheduled Kick payload after an upstream fix is available.
 
 ## Postiz container contract
 
-Use a locally available Postiz image and keep the container disconnected from your production service. This PowerShell example uses a temporary catalog and runs the controller with no database or OAuth credentials. The command exits nonzero if a payload fails, including the known Kick scheduling rejection.
+Use a locally available Postiz image and keep the container disconnected from your production service. This PowerShell example uses a temporary catalog and runs the controller with no database or OAuth credentials. It tests draft handoff on all 35 providers and scheduling on the 34 providers supported by this release.
 
 ```powershell
 $postizImage = 'ghcr.io/gitroomhq/postiz-app:v2.26.0'
@@ -61,7 +62,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Postiz capability discovery failed.' }
 node tests/postiz-contract-payloads.mjs $postizCatalog | docker @postizArgs
 ```
 
-The upstream Kick provider exposes a settings class with no validation metadata. Postiz v2.26.0 accepts drafts for Kick and rejects scheduling before creating any posts. The plugin surfaces that failure and keeps the draft editable. Removing the optional empty DTO from the provider in an isolated diagnostic run made all 70 payloads pass. The distributed Postiz image still needs an upstream fix. [Kick settings class in Postiz](https://github.com/gitroomhq/postiz-app/blob/v2.26.0/libraries/nestjs-libraries/src/dtos/posts/providers-settings/kick.dto.ts)
+The upstream Kick provider exposes a settings class with no validation metadata. Postiz v2.26.0 accepts drafts for Kick and rejects scheduling before creating any posts. The plugin skips that scheduling request and keeps the draft editable. Removing the optional empty DTO from the provider in an isolated diagnostic run made all 70 payloads pass. [Kick settings class in Postiz](https://github.com/gitroomhq/postiz-app/blob/v2.26.0/libraries/nestjs-libraries/src/dtos/posts/providers-settings/kick.dto.ts)
 
 ## Community submission
 
