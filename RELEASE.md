@@ -30,6 +30,10 @@ Open a dedicated vault and run the desktop smoke test with the Obsidian CLI. Tes
 
 The iPhone test exposed an editor that vanished while the keyboard was open. The mobile writing pane now uses one scroll container and adjusts to the visible viewport while a draft field has focus. The Windows Obsidian test verified that the focused editor remains visible with 116 CSS pixels left in the pane and expands again when focus leaves. The desktop draft, media, and scheduling smoke test also passed. The iPhone retest of the updated build is pending.
 
+## Phone publishing layout in 0.5.0
+
+The phone flow has a publishing home, a scheduled agenda grouped by day, and a separate composer. The phone-sized Obsidian test covers navigation, touch targets, the weekly agenda, saving and reopening a planned draft, and keeping the editor visible above the simulated keyboard. The native iPhone retest is pending.
+
 ## Postiz container contract
 
 Use a locally available Postiz image and keep the container disconnected from your production service. This PowerShell example uses a temporary catalog and runs the controller with no database or OAuth credentials. The command exits nonzero if a payload fails, including the known Kick scheduling rejection.

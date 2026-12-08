@@ -23,6 +23,7 @@ export type Draft = {
   images: Attachment[];
   mediaSelections: Record<string, string[]>;
   source?: string;
+  plannedFor?: string;
   stage: "idea" | "ready";
   pinned: boolean;
   replyAudience: ReplyAudience;
@@ -101,6 +102,9 @@ export function decodeDraft(raw: string): Draft | undefined {
   draft.stage = metadata.stage === "idea" ? "idea" : "ready";
   draft.pinned = metadata.pinned === true;
   draft.shortLinks = metadata.shortLinks === true;
+  if (typeof metadata.plannedFor === "string" && Number.isFinite(Date.parse(metadata.plannedFor))) {
+    draft.plannedFor = metadata.plannedFor;
+  }
   if (typeof metadata.replyAudience === "string" && Object.hasOwn(replyAudiences, metadata.replyAudience)) {
     draft.replyAudience = metadata.replyAudience as ReplyAudience;
   }

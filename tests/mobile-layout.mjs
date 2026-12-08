@@ -51,7 +51,6 @@ try {
     const width = document.querySelector('.pzd-root')?.clientWidth;
     return matchMedia('(pointer: coarse)').matches && width >= 300 && width <= 390;
   })()`), "phone-width composer");
-  await evaluate("document.body.classList.add('is-mobile'), true");
   await evaluate("app.workspace.getLeavesOfType('postiz-drafts-composer').forEach(leaf=>leaf.detach()),true");
   await command("command", "id=postiz-drafts:open-composer");
   await until(() => evaluate("app.workspace.getLeavesOfType('postiz-drafts-composer')[0]?.view?.compact"), "composer mounted at phone size");
@@ -67,7 +66,50 @@ try {
   assert.equal(await evaluate("document.querySelectorAll('.pzd-week-grid .pzd-agenda-day').length"), 7);
   await activate("Next week");
   await activate("Today");
-  await activate("Write");
+
+  await evaluate(`(() => {
+    document.body.classList.add('is-mobile');
+    app.workspace.getLeavesOfType('postiz-drafts-composer').forEach(leaf => leaf.detach());
+    return true;
+  })()`);
+  await command("command", "id=postiz-drafts:open-composer");
+  await until(() => evaluate("Boolean(document.querySelector('.pzd-phone-home .pzd-phone-new'))"), "phone publishing home");
+  assert.equal(await evaluate("Boolean(document.querySelector('.pzd-editor, .pzd-sidebar'))"), false);
+  await activate("Activity");
+  await activate("Back to drafts");
+  await activate("Scheduled");
+  await activate("Next week");
+  await until(() => evaluate("Boolean(document.querySelector('.pzd-phone-slot'))"), "phone agenda can plan a future post");
+  const planned = await evaluate(`(() => {
+    const button = document.querySelector('.pzd-phone-slot');
+    if (!button || button.getBoundingClientRect().height < 44) return false;
+    button.click();
+    return true;
+  })()`);
+  assert.equal(planned, true, "agenda planning card is a touch target");
+  await until(() => evaluate("Boolean(document.querySelector('.pzd-phone-compose .pzd-phone-suggested'))"), "planner opens composer with a time");
+  const plannedTitle = "Mobile agenda fixture " + Date.now();
+  await evaluate(`(() => {
+    const field = document.querySelector('.pzd-editor');
+    field.value = ${JSON.stringify(plannedTitle)};
+    field.dispatchEvent(new Event('input'));
+    return true;
+  })()`);
+  await until(() => evaluate("document.querySelector('.pzd-status')?.textContent === 'Saved to vault'"), "planned draft autosave");
+  await activate("Back to publishing");
+  await until(() => evaluate("Boolean(document.querySelector('.pzd-phone-home .pzd-calendar'))"), "composer returns to scheduled agenda");
+  await activate("Today");
+  await activate("Publish");
+  assert.equal(await evaluate(`(() => {
+    const row = [...document.querySelectorAll('.pzd-draft-title')].find(node => node.textContent === ${JSON.stringify(plannedTitle)});
+    row?.closest('button').click();
+    return Boolean(row);
+  })()`), true, "saved planned draft is listed on the phone home");
+  await until(() => evaluate("Boolean(document.querySelector('.pzd-phone-compose .pzd-phone-suggested'))"), "planned time restores with draft");
+  await activate("Back to publishing");
+  await until(() => evaluate("Boolean(document.querySelector('.pzd-phone-home .pzd-phone-new'))"), "composer returns to publishing home");
+  await activate("New post");
+  await until(() => evaluate("Boolean(document.querySelector('.pzd-phone-compose .pzd-editor'))"), "focused phone composer");
   await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 530, deviceScaleFactor: 1, mobile: false });
   await until(() => evaluate("innerHeight < 600"), "short phone viewport");
   assert.equal(await evaluate("Boolean(document.querySelector('.pzd-editor'))"), true);
@@ -106,7 +148,8 @@ try {
     const field = window.postizKeyboardTestField;
     const rect = field.getBoundingClientRect();
     return field === document.activeElement && field.selectionStart === 0 &&
-      rect.top + Math.min(rect.height, 32) <= ${editingHeight};
+      rect.top + Math.min(rect.height, 32) <= ${editingHeight} &&
+      getComputedStyle(document.querySelector('.pzd-phone-tools')).position === 'static';
   })()`), true, "focused editor stays visible with its selection above the keyboard");
   await evaluate(`(() => {
     window.postizKeyboardTestField.blur();
@@ -116,7 +159,7 @@ try {
   })()`);
   await until(() => evaluate("document.querySelector('.pzd-root')?.getBoundingClientRect().bottom > " + editingHeight),
     "composer expands after dismissing the keyboard");
-  console.log("Emulated phone: touch targets, drawer, weekly agenda, short viewport, and focused editor above the keyboard passed.");
+  console.log("Passed: narrow desktop drawer, phone publishing home, scheduled agenda, planned post, and focused editor above the keyboard.");
 } finally {
   await evaluate(`(() => {
     window.postizKeyboardTestField?.blur();

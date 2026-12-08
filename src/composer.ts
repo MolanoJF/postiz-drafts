@@ -50,11 +50,12 @@ export class Composer extends ItemView {
   private sidebarOpen = true;
   private compact = false;
   private compactSidebarOpen = false;
+  private phoneComposerOpen = false;
+  private phoneReturn: PublishView = "write";
   private collection: Collection = "drafts";
   private screen: PublishView = "write";
   private sortOldestFirst = false;
   private calendarWeek = weekStart();
-  private suggestedTime?: string;
   private remote?: { key: string; loading: boolean; posts?: RemotePost[]; error?: string; updated?: number };
   private accounts: Account[] = [];
   private capabilityCache = new Map<string, Capabilities>();
@@ -88,10 +89,11 @@ export class Composer extends ItemView {
   getDisplayText() { return "Postiz Drafts"; }
   getIcon() { return "square-pen"; }
   getState() {
-    return { id: this.entry.file ? this.entry.draft.id : undefined, sidebarOpen: this.sidebarOpen };
+    return { id: this.entry.file ? this.entry.draft.id : undefined, sidebarOpen: this.sidebarOpen,
+      phoneComposerOpen: this.phoneComposerOpen };
   }
 
-  async setState(state: { id?: string; sidebarOpen?: boolean }, result: { history: boolean }) {
+  async setState(state: { id?: string; sidebarOpen?: boolean; phoneComposerOpen?: boolean }, result: { history: boolean }) {
     await super.setState(state, result);
     if (typeof state?.sidebarOpen === "boolean" && state.sidebarOpen !== this.sidebarOpen) {
       this.sidebarOpen = state.sidebarOpen;
@@ -100,7 +102,7 @@ export class Composer extends ItemView {
     if (state?.id && this.entry.draft.id !== state.id) {
       this.entries = await this.store.list();
       const entry = this.entries.find(item => item.draft.id === state.id);
-      if (entry) await this.switchTo(entry);
+      if (entry) await this.switchTo(entry, this.collection, Boolean(state.phoneComposerOpen));
     }
   }
 
@@ -136,7 +138,7 @@ export class Composer extends ItemView {
       void Promise.resolve().then(() => this.plugin.client().accounts()).then(accounts => {
         this.accounts = accounts;
         if (!this.closed) {
-          if (this.versionChannels().some(channel => !this.channelButtons.has(channel)) && this.screen === "write") this.render();
+          if (this.channelButtons.size && this.versionChannels().some(channel => !this.channelButtons.has(channel))) this.render();
           else this.updateAccountLabels();
         }
       }).catch(() => {});
@@ -163,6 +165,7 @@ export class Composer extends ItemView {
         const field = root.ownerDocument.activeElement;
         if (!field?.matches("textarea.pzd-editor, textarea.pzd-reply") || !root.contains(field)) {
           root.style.removeProperty("--pzd-editing-height");
+          root.removeClass("pzd-short-keyboard");
           return;
         }
         const top = root.getBoundingClientRect().top;
@@ -173,6 +176,7 @@ export class Composer extends ItemView {
         const size = height + "px";
         if (root.style.getPropertyValue("--pzd-editing-height") === size) return;
         root.style.setProperty("--pzd-editing-height", size);
+        root.toggleClass("pzd-short-keyboard", height < 210);
 
         // Move only this pane so the Obsidian header and the native keyboard stay in place.
         const bounds = field.getBoundingClientRect();
@@ -190,6 +194,7 @@ export class Composer extends ItemView {
       viewport.removeEventListener("resize", queueUpdate);
       viewport.removeEventListener("scroll", queueUpdate);
       root.style.removeProperty("--pzd-editing-height");
+      root.removeClass("pzd-short-keyboard");
     });
   }
 
@@ -199,8 +204,9 @@ export class Composer extends ItemView {
     catch (error) { new Notice(describe(error, "Could not save the draft."), 8000); }
   }
 
-  async startDraft(text = "", source?: string) {
+  async startDraft(text = "", source?: string, plannedFor?: Date) {
     const next = { draft: newDraft(text, source) };
+    if (plannedFor) next.draft.plannedFor = plannedFor.toISOString();
     if (!await this.switchTo(next, "drafts")) return;
     if (text.trim()) {
       this.changed();
@@ -209,7 +215,7 @@ export class Composer extends ItemView {
     this.contentEl.querySelector<HTMLTextAreaElement>(".pzd-editor")?.focus();
   }
 
-  private async switchTo(next: OpenDraft, collection = this.collection) {
+  private async switchTo(next: OpenDraft, collection = this.collection, openComposer = true) {
     if (this.sending || this.importing || this.navigating) return false;
     this.navigating = true;
     try {
@@ -221,7 +227,8 @@ export class Composer extends ItemView {
       this.channel = "shared";
       this.collection = collection;
       this.compactSidebarOpen = false;
-      this.suggestedTime = undefined;
+      if (!this.phoneComposerOpen) this.phoneReturn = this.screen;
+      this.phoneComposerOpen = openComposer;
       this.screen = "write";
       this.app.workspace.requestSaveLayout();
       this.render();
@@ -289,29 +296,43 @@ export class Composer extends ItemView {
     }
   }
 
+  private isPhone() {
+    return this.compact && this.contentEl.ownerDocument.body.classList.contains("is-mobile");
+  }
+
   private render() {
     if (this.closed) return;
     const root = this.contentEl;
     root.empty();
     root.addClass("pzd-root");
-    root.toggleClass("pzd-write", this.screen === "write");
     if (root.clientWidth) this.compact = root.clientWidth <= 560;
+    const phone = this.isPhone();
+    root.toggleClass("pzd-phone", phone);
+    root.toggleClass("pzd-phone-compose", phone && this.screen === "write" && this.phoneComposerOpen);
+    root.toggleClass("pzd-write", this.screen === "write" && (!phone || this.phoneComposerOpen));
     this.accountSummary = this.byline = this.list = this.agenda = this.counts = this.status = undefined;
     this.sendButton = this.scheduleButton = this.moreDeliveryButton = undefined;
     this.channelButtons.clear();
+    if (phone) this.renderPhone(root);
+    else this.renderDesktop(root);
+    this.updateAccountLabels();
+    this.updateCounts();
+    void this.refreshRemotePosts();
+  }
 
+  private renderAccountButton(parent: HTMLElement) {
+    const accounts = action(parent, "Accounts", "users-round", () => {
+      if (!this.sending) void this.loadAccounts();
+    });
+    accounts.addClass("pzd-account-trigger");
+    this.accountSummary = accounts.querySelector<HTMLElement>(":scope > span:last-child") ?? undefined;
+    setIcon(accounts.createSpan({ cls: "pzd-chevron" }), "chevron-down");
+  }
+
+  private renderDesktop(root: HTMLElement) {
     const toolbar = root.createEl("header", { cls: "pzd-toolbar" });
     const start = toolbar.createDiv("pzd-actions pzd-toolbar-start");
-    if (this.screen === "write") {
-      const selected = this.entry.draft.accounts.length;
-      const label = selected ? selected + (selected === 1 ? " account" : " accounts") : "Accounts";
-      const accounts = action(start, label, "users-round", () => {
-        if (!this.sending) void this.loadAccounts();
-      });
-      accounts.addClass("pzd-account-trigger");
-      this.accountSummary = accounts.querySelector<HTMLElement>("span:last-child") ?? undefined;
-      setIcon(accounts.createSpan({ cls: "pzd-chevron" }), "chevron-down");
-    }
+    if (this.screen === "write") this.renderAccountButton(start);
     action(start, "New draft", "plus", () => void this.startDraft()).addClass("pzd-new");
 
     const end = toolbar.createDiv("pzd-actions pzd-toolbar-end");
@@ -361,9 +382,82 @@ export class Composer extends ItemView {
       }
       this.renderSidebar(area);
     }
-    this.updateAccountLabels();
-    this.updateCounts();
-    void this.refreshRemotePosts();
+  }
+
+  private renderPhone(root: HTMLElement) {
+    if (this.screen === "write" && this.phoneComposerOpen) {
+      const header = root.createEl("header", { cls: "pzd-phone-composer-header" });
+      const back = action(header, "Back to publishing", "chevron-left", async () => {
+        try {
+          await this.flush();
+          this.phoneComposerOpen = false;
+          this.preview = false;
+          this.screen = this.phoneReturn;
+          this.app.workspace.requestSaveLayout();
+          this.render();
+          root.querySelector<HTMLButtonElement>('.pzd-phone-nav button[aria-pressed="true"]')?.focus();
+        } catch (error) {
+          new Notice(describe(error, "Could not save the draft."));
+        }
+      }, true);
+      back.disabled = this.sending || this.importing;
+      header.createEl("h2", { text: this.entry.draft.delivery ? "Post" : this.entry.file ? "Edit post" : "New post" });
+      this.renderDeliveryActions(header);
+      const area = root.createDiv("pzd-area");
+      const main = area.createDiv("pzd-main");
+      const writing = main.createDiv("pzd-writing");
+      if (this.entry.draft.plannedFor && !this.entry.draft.delivery) {
+        const time = new Date(this.entry.draft.plannedFor);
+        writing.createDiv({ cls: "pzd-phone-suggested", text: formatDay(time) + " · " + this.localTime(+time) });
+      }
+      const channels = writing.createDiv("pzd-phone-channels");
+      this.renderAccountButton(channels);
+      this.renderVersionTabs(channels);
+      const footer = root.createDiv("pzd-phone-tools");
+      const tools = footer.createDiv("pzd-actions");
+      this.renderEditor(writing, tools);
+      this.renderOptionsButtons(tools, true);
+      this.renderDraftStatus(footer);
+      return;
+    }
+
+    const nav = root.createDiv({ cls: "pzd-phone-nav", attr: { role: "group", "aria-label": "Publishing views" } });
+    for (const [screen, label, icon] of [
+      ["write", "Publish", "square-pen"], ["calendar", "Scheduled", "calendar-days"]
+    ] as const) {
+      const button = action(nav, label, icon, () => {
+        if (this.screen === screen) return;
+        this.screen = screen;
+        this.phoneComposerOpen = false;
+        if (screen === "write" && this.collection === "scheduled") this.collection = "drafts";
+        this.render();
+        root.querySelector<HTMLButtonElement>('.pzd-phone-nav button[aria-pressed="true"]')?.focus();
+      });
+      button.setAttribute("aria-pressed", String(this.screen === screen));
+    }
+
+    const body = root.createDiv("pzd-phone-home");
+    if (this.screen === "calendar") {
+      this.renderCalendar(body);
+      return;
+    }
+    const card = body.createDiv("pzd-phone-new");
+    const icon = card.createSpan({ cls: "pzd-phone-new-icon pzd-icon" });
+    setIcon(icon, "pen-line");
+    card.createEl("p", { text: "Start a social post" });
+    action(card, "New post", "plus", () => this.startDraft()).addClass("pzd-primary");
+
+    const heading = body.createDiv("pzd-phone-list-heading");
+    const history = this.collection === "history";
+    heading.createEl("h2", { text: history ? "Activity" : "Drafts" });
+    const switchList = action(heading, history ? "Back to drafts" : "Activity", history ? "file-pen-line" : "history", () => {
+      this.collection = history ? "drafts" : "history";
+      this.render();
+      root.querySelector<HTMLButtonElement>(".pzd-phone-list-heading button")?.focus();
+    });
+    switchList.setAttribute("aria-pressed", String(history));
+    this.list = body.createDiv("pzd-list");
+    this.renderList();
   }
 
   private renderDeliveryActions(parent: HTMLElement) {
@@ -427,7 +521,7 @@ export class Composer extends ItemView {
     }
   }
 
-  private renderEditor(parent: HTMLElement) {
+  private renderEditor(parent: HTMLElement, phoneTools?: HTMLElement) {
     const draft = this.entry.draft;
     const locked = Boolean(draft.delivery) || this.sending;
     const displayed = this.preview && this.channel === "shared" ? this.previewChannel : this.channel;
@@ -513,7 +607,7 @@ export class Composer extends ItemView {
       }, true);
     });
 
-    const tools = card.createDiv("pzd-actions pzd-editor-actions");
+    const tools = phoneTools ?? card.createDiv("pzd-actions pzd-editor-actions");
     if (!locked) {
       const threadChannel = this.channel === "shared" ? this.versionChannels().find(channel => threadProviders.has(channel)) : this.channel;
       const addReply = action(tools, "Add reply", "list-plus", () => {
@@ -527,7 +621,7 @@ export class Composer extends ItemView {
         replyFields[replyFields.length - 1]?.focus();
       }, true);
       addReply.disabled = this.importing || !threadChannel || !threadProviders.has(threadChannel);
-      this.renderAttachButton(tools);
+      this.renderAttachButton(tools, Boolean(phoneTools));
     }
     action(tools, "More draft actions", "ellipsis", event => this.openMenu(event), true);
   }
@@ -544,19 +638,26 @@ export class Composer extends ItemView {
   }
 
   private renderControls(parent: HTMLElement) {
+    this.renderOptionsButtons(parent.createDiv("pzd-actions pzd-controls-bar"));
+    this.renderVersionTabs(parent);
+    this.renderDraftStatus(parent);
+  }
+
+  private renderOptionsButtons(options: HTMLElement, iconsOnly = false) {
     const draft = this.entry.draft;
-    const options = parent.createDiv("pzd-actions pzd-controls-bar");
     const settings = action(options, "Post options", "sliders-horizontal", () => {
       if (!draft.delivery && !this.sending) this.openOptions();
-    });
+    }, iconsOnly);
     settings.disabled = Boolean(draft.delivery) || this.sending;
     const preview = action(options, this.preview ? "Edit" : "Preview", this.preview ? "pen-line" : "eye", () => {
       this.preview = !this.preview;
       this.render();
       if (!this.preview) this.contentEl.querySelector<HTMLTextAreaElement>(".pzd-editor")?.focus();
-    });
+    }, iconsOnly);
     preview.setAttribute("aria-pressed", String(this.preview));
+  }
 
+  private renderVersionTabs(parent: HTMLElement) {
     const tabs = parent.createDiv({ cls: "pzd-tabs", attr: { role: "group", "aria-label": "Post versions" } });
     for (const value of this.versionChannels()) {
       const button = action(tabs, channelLabel(value), channelIcon(value), () => {
@@ -567,13 +668,15 @@ export class Composer extends ItemView {
       this.channelButtons.set(value, button);
       button.setAttribute("aria-pressed", String(value === this.channel));
     }
+  }
 
+  private renderDraftStatus(parent: HTMLElement) {
     const footer = parent.createDiv("pzd-controls-footer");
     this.counts = footer.createDiv("pzd-counts");
     this.status = footer.createDiv({ cls: "pzd-status", attr: { role: "status" }, text: this.statusMessage() });
   }
 
-  private renderAttachButton(parent: HTMLElement) {
+  private renderAttachButton(parent: HTMLElement, iconsOnly = false) {
     const input = parent.createEl("input", { attr: {
       type: "file", accept: acceptedAttachments, multiple: "", "aria-label": "Import media"
     } });
@@ -585,12 +688,12 @@ export class Composer extends ItemView {
     };
     const attach = action(parent, "Attach media", "paperclip", event => {
       const menu = new Menu();
-      menu.addItem(item => item.setTitle("Import from computer").setIcon("upload").onClick(() => input.click()));
+      menu.addItem(item => item.setTitle(iconsOnly ? "Choose from device" : "Import from computer").setIcon("upload").onClick(() => input.click()));
       menu.addItem(item => item.setTitle("Choose from vault").setIcon("image").onClick(() =>
         new VaultMediaPicker(this.app, file => void this.addVaultImage(file)).open()));
       menu.addItem(item => item.setTitle("Choose from Postiz media").setIcon("library").onClick(() => this.openMediaLibrary()));
       menu.showAtMouseEvent(event);
-    });
+    }, iconsOnly);
     attach.disabled = this.importing || this.entry.draft.images.length >= maxAttachments;
   }
 
@@ -891,7 +994,7 @@ export class Composer extends ItemView {
 
   private renderDraftRow(parent: HTMLElement, entry: OpenDraft, detail?: string) {
     const draft = entry.draft;
-    const active = entry === this.entry && this.screen === "write";
+    const active = entry === this.entry && this.screen === "write" && (!this.isPhone() || this.phoneComposerOpen);
     const row = parent.createDiv("pzd-row");
     const title = draftTitle(draft);
     const button = row.createEl("button", { cls: "pzd-draft", attr: { type: "button", title } });
@@ -911,7 +1014,7 @@ export class Composer extends ItemView {
     action(row, "Organize " + title, "ellipsis", event => {
       const menu = new Menu();
       const update = async (change: (selected: Draft) => void) => {
-        if (entry !== this.entry && !await this.switchTo(entry)) return;
+        if (entry !== this.entry && !await this.switchTo(entry, this.collection, !this.isPhone())) return;
         change(draft);
         this.changed();
         await this.flush().catch(error => this.setStatus(describe(error, "Could not save the draft."), true));
@@ -928,7 +1031,7 @@ export class Composer extends ItemView {
     const calendar = parent.createEl("section", { cls: "pzd-calendar", attr: { "aria-label": "Publishing calendar" } });
     const heading = calendar.createDiv("pzd-calendar-header");
     const labels = heading.createDiv();
-    labels.createEl("h2", { text: "Calendar" });
+    if (!this.isPhone()) labels.createEl("h2", { text: "Calendar" });
     const nav = heading.createDiv("pzd-actions");
     const change = (week: Date, button: HTMLButtonElement) => {
       this.calendarWeek = week;
@@ -945,7 +1048,7 @@ export class Composer extends ItemView {
   }
 
   private async refreshRemotePosts(force = false) {
-    if (this.closed || (this.screen !== "calendar" && (!this.sidebarOpen && !this.compactSidebarOpen || this.collection === "drafts"))) return;
+    if (this.closed || (!this.agenda && (!this.list || this.collection === "drafts"))) return;
     if (!this.plugin.preferences.secretName) { this.renderList(); this.renderAgenda(); return; }
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -1021,10 +1124,12 @@ export class Composer extends ItemView {
       confirm.disabled = true;
       try {
         await this.plugin.client().moveToDraft(post.id);
-        if (entry?.draft.delivery?.posts?.length === 1 && await this.switchTo(entry, "history")) {
+        const keepAgenda = this.isPhone() && this.screen === "calendar";
+        if (entry?.draft.delivery?.posts?.length === 1 && await this.switchTo(entry, "history", !keepAgenda)) {
           delete entry.draft.delivery.scheduledFor;
           this.changed();
           await this.flush();
+          if (keepAgenda) this.screen = "calendar";
           this.render();
         }
         void this.refreshRemotePosts(true);
@@ -1050,37 +1155,40 @@ export class Composer extends ItemView {
     const end = plusDays(this.calendarWeek, 7);
     const remote = this.remote?.posts;
     const local = remote ? [] : this.scheduledEntries();
-    const week = remote ? visiblePosts(remote, this.calendarWeek, end) : [];
+    const phone = this.isPhone();
+    const week = remote ? visiblePosts(remote, this.calendarWeek, end).filter(post => !phone || isQueued(post)) : [];
     const grid = agenda.createDiv("pzd-week-grid");
     for (let offset = 0; offset < 7; offset++) {
       const day = plusDays(this.calendarWeek, offset);
       const tomorrow = plusDays(day, 1);
+      const inDay = (date: number) => date >= +day && date < +tomorrow;
+      const posts = week.filter(post => inDay(Date.parse(post.publishDate)));
+      const drafts = local.filter(({ date }) => inDay(date));
+      if (phone && +tomorrow <= Date.now() && !posts.length && !drafts.length) continue;
       const group = grid.createEl("section", { cls: "pzd-agenda-day" });
       const heading = group.createDiv("pzd-day-heading");
-      heading.createEl("h3", { text: formatDay(day) });
-      if (tomorrow.getTime() > Date.now()) {
-        action(heading, "New draft for " + formatDay(day), "plus", async () => {
-          const draft = { draft: newDraft() };
-          const date = new Date(day);
-          date.setHours(9, 0, 0, 0);
-          if (date.getTime() <= Date.now()) {
-            date.setTime(Date.now());
-            date.setMinutes(date.getMinutes() + 30, 0, 0);
-          }
-          if (await this.switchTo(draft, "drafts")) {
-            if (date < tomorrow) this.suggestedTime = localMinute(date);
-            this.contentEl.querySelector<HTMLTextAreaElement>(".pzd-editor")?.focus();
-          }
-        }, true);
+      heading.createEl("h3", { text: phone ? day.toLocaleDateString(undefined, {
+        weekday: "long", month: "short", day: "numeric"
+      }) : formatDay(day) });
+      const date = new Date(day);
+      date.setHours(9, 0, 0, 0);
+      if (+date <= Date.now()) {
+        date.setTime(Date.now());
+        date.setMinutes(date.getMinutes() + 30, 0, 0);
       }
-      for (const post of week) {
-        const date = Date.parse(post.publishDate);
-        if (date >= +day && date < +tomorrow) this.renderRemotePost(group, post, this.localTime(date));
-      }
-      for (const { entry, date } of local) {
-        if (date >= +day && date < +tomorrow) this.renderDraftRow(group, entry, this.localTime(date));
+      const suggested = date < tomorrow ? date : undefined;
+      const plan = () => this.startDraft("", undefined, suggested);
+      if (!phone && +tomorrow > Date.now()) action(heading, "New draft for " + formatDay(day), "plus", plan, true);
+      for (const post of posts) this.renderRemotePost(group, post, this.localTime(Date.parse(post.publishDate)));
+      for (const { entry, date } of drafts) this.renderDraftRow(group, entry, this.localTime(date));
+      if (phone && suggested) {
+        const slot = action(group, "Plan post", "plus", plan);
+        slot.classList.add("pzd-phone-slot");
+        slot.setAttribute("aria-label", "Plan post for " + formatDay(day) + " at " + this.localTime(+date));
+        slot.prepend(slot.createSpan({ cls: "pzd-phone-slot-time", text: this.localTime(+date) }));
       }
     }
+    if (phone && !grid.childElementCount) this.renderEmpty(grid, "calendar-days", "Nothing scheduled this week");
   }
 
   private localTime(time: number) {
@@ -1099,7 +1207,7 @@ export class Composer extends ItemView {
       const accounts = await this.plugin.client().accounts();
       this.accounts = accounts;
       this.updateAccountLabels();
-      status.setText(accounts.length ? "Choose the accounts for this draft." : "Connect an X or LinkedIn account in Postiz.");
+      status.setText(accounts.length ? "Choose the accounts for this draft." : "Connect a social account in Postiz.");
       const selected = new Set(entry.draft.accounts);
       for (const account of accounts) {
         const label = content.createEl("label", { cls: "pzd-account" });
@@ -1259,8 +1367,9 @@ export class Composer extends ItemView {
             confirm.disabled = true;
           }
         };
-        if (this.suggestedTime) {
-          input.value = this.suggestedTime;
+        const planned = draft.plannedFor ? new Date(draft.plannedFor) : undefined;
+        if (planned && +planned > Date.now()) {
+          input.value = localMinute(planned);
           input.dispatchEvent(new Event("input"));
         }
         if (accounts.length === 1) {
@@ -1354,6 +1463,11 @@ export class Composer extends ItemView {
       if (draft.delivery?.phase === "sent") {
         this.collection = scheduledFor ? "scheduled" : "history";
         if (scheduledFor) this.calendarWeek = weekStart(new Date(scheduledFor));
+        if (this.isPhone()) {
+          this.phoneComposerOpen = false;
+          this.screen = scheduledFor ? "calendar" : "write";
+          this.app.workspace.requestSaveLayout();
+        }
         this.remote = undefined;
         modal.close();
         new Notice(message);
