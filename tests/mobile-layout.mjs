@@ -42,7 +42,10 @@ await command("dev:debug", "on");
 try {
   await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
   await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-  await until(() => evaluate("matchMedia('(pointer: coarse)').matches && app.workspace.getLeavesOfType('postiz-drafts-composer')[0]?.view?.compact"), "phone viewport");
+  await until(() => evaluate("matchMedia('(pointer: coarse)').matches && document.querySelector('.pzd-root')?.clientWidth < 500"), "phone viewport");
+  await evaluate("app.workspace.getLeavesOfType('postiz-drafts-composer').forEach(leaf=>leaf.detach()),true");
+  await command("command", "id=postiz-drafts:open-composer");
+  await until(() => evaluate("app.workspace.getLeavesOfType('postiz-drafts-composer')[0]?.view?.compact"), "composer mounted at phone size");
   if (await evaluate("Boolean(document.querySelector('.pzd-sidebar-scrim'))")) {
     await activate("Close publishing sidebar");
     await until(() => evaluate("!document.querySelector('.pzd-sidebar')"), "closed drawer before test");

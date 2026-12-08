@@ -6,7 +6,7 @@ import { nativeBrowserPolyfills } from "./bundle-options.mjs";
 const root = new URL("../", import.meta.url);
 const dist = new URL("dist/", root);
 await mkdir(dist, { recursive: true });
-const notices = await readFile(new URL("THIRD_PARTY_LICENSES.txt", root), "utf8");
+const notices = (await readFile(new URL("THIRD_PARTY_LICENSES.txt", root), "utf8")).replace(/\r\n/g, "\n");
 const result = await build({
   absWorkingDir: fileURLToPath(root),
   entryPoints: ["src/main.ts"],

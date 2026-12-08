@@ -283,6 +283,7 @@ export class Composer extends ItemView {
 
     const sidebarOpen = this.compact ? this.compactSidebarOpen : this.sidebarOpen;
     const toggleSidebar = () => {
+      if (root.clientWidth) this.compact = root.clientWidth <= 560;
       if (this.compact) this.compactSidebarOpen = !this.compactSidebarOpen;
       else {
         this.sidebarOpen = !this.sidebarOpen;
@@ -297,6 +298,7 @@ export class Composer extends ItemView {
 
     const area = root.createDiv("pzd-area");
     area.toggleClass("with-sidebar", sidebarOpen);
+    area.toggleClass("with-drawer", this.compact && sidebarOpen);
     const main = area.createDiv("pzd-main");
     if (this.screen === "write") {
       this.renderEditor(main.createDiv("pzd-writing"));

@@ -398,6 +398,7 @@ button.pzd-button:disabled { opacity: 0.48; cursor: default; }
 
 @container (max-width: 560px) {
   .pzd-root .pzd-area.with-sidebar { grid-template-columns: minmax(0, 1fr); }
+  .pzd-root .pzd-area:not(.with-drawer) .pzd-sidebar { display: none; }
   .pzd-root .pzd-sidebar {
     position: absolute;
     z-index: 2;
