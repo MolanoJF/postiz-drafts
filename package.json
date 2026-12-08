@@ -1,0 +1,37 @@
+{
+  "name": "postiz-drafts",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && node scripts/build.mjs",
+    "install:test-vault": "node scripts/install-test-vault.mjs",
+    "test": "node --test tests/provider.test.mjs",
+    "test:obsidian": "node tests/obsidian-smoke.mjs",
+    "verify:release": "npm run build && node scripts/verify-release.mjs",
+    "lint": "eslint src manifest.json",
+    "test:mobile-layout": "node tests/mobile-layout.mjs"
+  },
+  "overrides": {
+    "eslint-plugin-n": {
+      "minimatch": "11.0.10"
+    }
+  },
+  "dependencies": {
+    "@cfworker/json-schema": "4.1.8",
+    "twitter-text": "^3.1.0"
+  },
+  "devDependencies": {
+    "@types/twitter-text": "^3.1.10",
+    "esbuild": "0.28.1",
+    "eslint": "9.39.5",
+    "eslint-plugin-obsidianmd": "0.6.0",
+    "obsidian": "1.16.0",
+    "typescript": "~5.9.0",
+    "typescript-eslint": "8.75.0"
+  }
+}
