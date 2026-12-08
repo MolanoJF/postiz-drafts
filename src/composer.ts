@@ -126,7 +126,10 @@ export class Composer extends ItemView {
     observer.observe(this.contentEl);
     this.register(() => observer.disconnect());
     const viewWindow = this.contentEl.ownerDocument.defaultView;
-    if (viewWindow) this.registerDomEvent(viewWindow, "resize", updateLayout);
+    if (viewWindow) {
+      this.registerDomEvent(viewWindow, "resize", updateLayout);
+      this.watchEditingViewport(viewWindow);
+    }
     this.render();
     await this.reloadList();
     if (this.plugin.preferences.secretName) {
@@ -144,6 +147,50 @@ export class Composer extends ItemView {
     this.registerEvent(this.app.vault.on("create", refresh));
     this.registerEvent(this.app.vault.on("modify", refresh));
     this.registerEvent(this.app.vault.on("delete", refresh));
+  }
+
+  private watchEditingViewport(viewWindow: Window) {
+    const viewport = viewWindow.visualViewport;
+    if (!viewport) return;
+    const root = this.contentEl;
+    let queued = false;
+    const queueUpdate = () => {
+      if (queued || !root.ownerDocument.body.classList.contains("is-mobile")) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (this.closed) return;
+        const field = root.ownerDocument.activeElement;
+        if (!field?.matches("textarea.pzd-editor, textarea.pzd-reply") || !root.contains(field)) {
+          root.style.removeProperty("--pzd-editing-height");
+          return;
+        }
+        const top = root.getBoundingClientRect().top;
+        const visibleTop = Math.max(top, viewport.offsetTop);
+        const visibleBottom = viewport.offsetTop + viewport.height;
+        const height = Math.floor(visibleBottom - top);
+        if (height <= 0) return;
+        const size = height + "px";
+        if (root.style.getPropertyValue("--pzd-editing-height") === size) return;
+        root.style.setProperty("--pzd-editing-height", size);
+
+        // Move only this pane so the Obsidian header and the native keyboard stay in place.
+        const bounds = field.getBoundingClientRect();
+        const textBottom = bounds.top + Math.min(bounds.height, 32);
+        if (bounds.bottom <= visibleTop || textBottom > visibleBottom) {
+          root.scrollTop += bounds.top - visibleTop - 12;
+        }
+      });
+    };
+    this.registerDomEvent(root, "focusin", queueUpdate);
+    this.registerDomEvent(root, "focusout", queueUpdate);
+    viewport.addEventListener("resize", queueUpdate);
+    viewport.addEventListener("scroll", queueUpdate);
+    this.register(() => {
+      viewport.removeEventListener("resize", queueUpdate);
+      viewport.removeEventListener("scroll", queueUpdate);
+      root.style.removeProperty("--pzd-editing-height");
+    });
   }
 
   async onClose() {
@@ -247,6 +294,7 @@ export class Composer extends ItemView {
     const root = this.contentEl;
     root.empty();
     root.addClass("pzd-root");
+    root.toggleClass("pzd-write", this.screen === "write");
     if (root.clientWidth) this.compact = root.clientWidth <= 560;
     this.accountSummary = this.byline = this.list = this.agenda = this.counts = this.status = undefined;
     this.sendButton = this.scheduleButton = this.moreDeliveryButton = undefined;

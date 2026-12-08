@@ -23,8 +23,12 @@ Open a dedicated vault and run the desktop smoke test with the Obsidian CLI. Tes
 | Self-hosted Postiz v2.26.0 | X and LinkedIn accounts, settings endpoints, calendar read, and media library read verified with 0.4.0 |
 | Postiz v2.26.0 container contract | All 35 drafts and 34 schedules accepted. Kick scheduling blocked by the server's empty settings validator. |
 | Real social account writes | Earlier builds verified a LinkedIn draft and an image post scheduled then moved to draft on the self-hosted instance |
-| Obsidian on physical iOS and Android | Awaiting verification |
+| Obsidian on physical iOS and Android | iPhone installation and HTTPS fixture connection confirmed. Native Android verification is pending. |
 | Other live provider accounts | Awaiting additional connected test channels |
+
+## Keyboard fix in 0.4.1
+
+The iPhone test exposed an editor that vanished while the keyboard was open. The mobile writing pane now uses one scroll container and adjusts to the visible viewport while a draft field has focus. The Windows Obsidian test verified that the focused editor remains visible with 116 CSS pixels left in the pane and expands again when focus leaves. The desktop draft, media, and scheduling smoke test also passed. The iPhone retest of the updated build is pending.
 
 ## Postiz container contract
 
