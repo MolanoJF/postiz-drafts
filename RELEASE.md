@@ -36,7 +36,7 @@ The phone flow has a publishing home, a scheduled agenda grouped by day, and a s
 
 ## Obsidian mobile controls in 0.5.1
 
-The iPhone test showed the keyboard leaving the composer action row over the draft and Obsidian's navigation bar covering the status. The editor and preview now scroll between the composer header and action row. The viewport calculation reserves space for visible Obsidian controls and responds to the host's keyboard height. The phone-sized Obsidian test covers the bottom bar, keyboard opening and dismissal, long drafts, and the last line of a scrollable preview. Native verification of this build is pending.
+The iPhone test showed the keyboard leaving the composer action row over the draft and Obsidian's navigation bar covering the status. The editor and preview now scroll between the composer header and action row. The viewport calculation reserves space for visible Obsidian controls and responds to the host's keyboard height. The phone-sized Obsidian test covers the bottom bar, keyboard opening and dismissal, long drafts, and the last line of a scrollable preview. The updated layout was confirmed in the native iPhone app.
 
 ## Postiz container contract
 
