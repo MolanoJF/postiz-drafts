@@ -1,58 +1,17 @@
 import assert from "node:assert/strict";
-import test, { after } from "node:test";
-import { mkdtemp, writeFile, rm, rmdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { build } from "esbuild";
-import { nativeBrowserPolyfills } from "../scripts/bundle-options.mjs";
+import test from "node:test";
+import { loadPluginApi } from "./plugin-api.mjs";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
-const temp = await mkdtemp(join(tmpdir(), "postiz-drafts-test-"));
-const file = join(temp, "plugin.mjs");
-after(async () => { await rm(file); await rmdir(temp); });
-const result = await build({
-  stdin: {
-    resolveDir: root,
-    contents: [
-      'export * from "./src/postiz";',
-      'export * from "./src/providers";',
-      'export * from "./src/drafts";',
-      'export * from "./src/images";',
-      'export * from "./src/calendar";',
-      'export * from "./src/schedule";',
-      'export { mockRequest } from "obsidian";'
-    ].join("\n"),
-    sourcefile: "tests/provider-entry.ts"
-  },
-  bundle: true, format: "esm", platform: "browser", write: false,
-  plugins: [nativeBrowserPolyfills, {
-    name: "obsidian-test-transport",
-    setup(build) {
-      build.onResolve({ filter: /^obsidian$/ }, () => ({ path: "obsidian", namespace: "fixture" }));
-      build.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({ contents: [
-        "let receive;",
-        "export const mockRequest = handler => { receive = handler; };",
-        "export const requestUrl = request => receive(request);",
-        "export const normalizePath = value => value;",
-        "export const getFrontMatterInfo = () => ({});",
-        "export const parseYaml = () => ({});",
-        "export const stringifyYaml = () => '';",
-        "export class TFile {}",
-        "export class FuzzySuggestModal {}"
-      ].join("\n") }));
-    }
-  }]
-});
-await writeFile(file, result.outputFiles[0].text);
-const api = await import(pathToFileURL(file).href);
+const api = await loadPluginApi();
 
+// Named providers are also checked against a pinned Postiz container by the contract test.
 const providers = [
   "x", "linkedin", "linkedin-page", "facebook", "instagram", "instagram-standalone", "threads", "bluesky",
   "mastodon", "wrapcast", "nostr", "vk", "youtube", "tiktok", "tiktok-business", "reddit", "lemmy", "pinterest",
   "discord", "slack", "telegram", "dribbble", "medium", "devto", "hashnode", "wordpress", "listmonk", "gmb",
   "whop", "skool", "kick", "twitch", "moltbook", "mewe", "tumblr", "future-network"
 ];
+
 const account = identifier => ({ id: "channel-" + identifier, name: identifier, identifier });
 const image = { path: "Photos/sun.png", name: "sun.png" };
 const video = { path: "Video/demo.mp4", name: "demo.mp4" };
@@ -119,6 +78,33 @@ test("opts only into verified channel lookup methods", async () => {
   const client = new api.PostizClient("https://test.example/public/v1", "fixture");
   assert.deepEqual(await client.lookup(account("reddit"), "restrictions", { subreddit: "fixture" }), ["one", "two"]);
   await assert.rejects(client.lookup(account("reddit"), "delete", {}), /not configured as a lookup/);
+  assert.ok(api.isLookupTool("tiktok-business", "locationSearch"));
+  assert.ok(api.isLookupTool("devto", "tags"));
+  assert.ok(api.isLookupTool("listmonk", "templates"));
+  assert.ok(api.isLookupTool("mewe", "groups"));
+  assert.equal(api.isLookupTool("tiktok", "locationSearch"), false);
+});
+
+test("distinguishes Postiz pre-write validation from ambiguous HTTP responses", async () => {
+  const yt = account("youtube");
+  const draft = api.newDraft("A video");
+  draft.accounts.push(yt.id);
+  const payload = api.createPayload(draft, [yt]);
+  const client = new api.PostizClient("https://example.test/public/v1", "fixture");
+  const detail = { statusCode: 400, provider: "youtube", name: yt.name, message: "Choose a video." };
+  api.mockRequest(() => ({ status: 400, json: detail }));
+  await assert.rejects(client.createPost(payload), { constructor: api.RejectedPost, message: "YouTube: Choose a video." });
+  for (const json of [{ ...detail, provider: "other" }, { statusCode: 400, message: "Bad Request" }]) {
+    api.mockRequest(() => ({ status: 400, json }));
+    await assert.rejects(client.createPost(payload), { constructor: Error, message: "Postiz returned HTTP 400." });
+  }
+  const kick = account("kick");
+  const kickDraft = api.newDraft("Kick message");
+  kickDraft.accounts.push(kick.id);
+  api.mockRequest(() => ({ status: 400, json: { ...detail, provider: "kick", name: kick.name,
+    message: "an unknown value was passed to the validate function" } }));
+  await assert.rejects(client.createPost(api.createPayload(kickDraft, [kick], "2031-06-05T18:30:00Z")),
+    { constructor: api.RejectedPost, message: /can still save the post as a draft/ });
 });
 
 test("calculates X's weighted character counts without patching built-in browser APIs", () => {

@@ -43,6 +43,8 @@ const lookupMethods: ReadonlyMap<string, string[]> = new Map([
   ["discord", ["channels"]], ["slack", ["channels"]], ["reddit", ["subreddits", "restrictions"]],
   ["lemmy", ["subreddits"]], ["wrapcast", ["subreddits"]], ["warpcast", ["subreddits"]],
   ["wordpress", ["postTypes", "categoriesList", "tagsList"]], ["hashnode", ["publications", "tagsList"]],
+  ["tiktok-business", ["musicSearch", "locationSearch"]], ["devto", ["organizations", "tags"]],
+  ["listmonk", ["list", "templates"]], ["mewe", ["groups"]],
   ["medium", ["publications"]], ["dribbble", ["teams"]], ["whop", ["companies", "experiences"]],
   ["skool", ["groups", "label"]]
 ]);

@@ -8,7 +8,7 @@ Open a dedicated vault and run the desktop smoke test with the Obsidian CLI. Tes
 
 ## Compatibility checks
 
-- Provider fixtures exercise the identifiers and payload variants supported by the plugin. They cover channel settings validation, multipart upload, several media combinations, scheduled and published status, cancellation, and time-zone conversion. They cannot prove a social account's OAuth scopes or a provider's acceptance of a given media file.
+- Provider fixtures cover channel settings validation, multipart upload, several media combinations, scheduled and published status, cancellation, and time-zone conversion. The Postiz container test sends plugin-generated payloads through the real public controller and validators with synthetic accounts and a stubbed database write. Live provider checks verify OAuth scopes, media delivery, and actual publication.
 - Live Postiz testing uses a distinct test workspace or an explicitly approved test destination. Record the Postiz version, channel type, auth state, post state, and cleanup result. Include a text provider, a required-video provider, and a provider whose settings require live lookups. A created draft or a queued record is separate evidence from actual platform delivery.
 - Install the release in an Obsidian vault on recent iOS and Android versions. Verify initial load and Secret Storage, local autosave after backgrounding, file picker and upload, calendar navigation, scheduling review, and touch access with the keyboard visible. Use a fixture or a test workspace for writes. Browser responsive checks should be recorded separately from a phone-app pass.
 
@@ -17,13 +17,30 @@ Open a dedicated vault and run the desktop smoke test with the Obsidian CLI. Tes
 | Check | Result |
 | --- | --- |
 | Obsidian developer lint and release manifest | Passed locally |
-| Provider/API fixtures | 43 tests across 35 named provider identifiers, a future identifier, and shared API behavior |
+| Provider/API fixtures | 44 tests across 35 named provider identifiers, a future identifier, and shared API behavior |
 | Obsidian 1.15.1 desktop on Windows | Passed draft, uploaded image, generated channel settings, library video, live calendar fixture, schedule, and cancel |
 | Obsidian desktop with emulated phone viewport | Passed 390px coarse-pointer targets, drawer, weekly agenda, and shorter viewport |
 | Self-hosted Postiz v2.26.0 | X and LinkedIn accounts, settings endpoints, calendar read, and media library read verified with 0.4.0 |
+| Postiz v2.26.0 container contract | All 35 drafts and 34 schedules accepted. Kick scheduling blocked by the server's empty settings validator. |
 | Real social account writes | Earlier builds verified a LinkedIn draft and an image post scheduled then moved to draft on the self-hosted instance |
 | Obsidian on physical iOS and Android | Awaiting verification |
 | Other live provider accounts | Awaiting additional connected test channels |
+
+## Postiz container contract
+
+Use a locally available Postiz image and keep the container disconnected from your production service. This PowerShell example uses a temporary catalog and runs the controller with no database or OAuth credentials. The command exits nonzero if a payload fails, including the known Kick scheduling rejection.
+
+```powershell
+$postizImage = 'ghcr.io/gitroomhq/postiz-app:v2.26.0'
+$postizCatalog = Join-Path ([IO.Path]::GetTempPath()) 'postiz-contract-catalog.json'
+$postizArgs = @('run', '--rm', '-i', '--pull', 'never', '--network', 'none', '--read-only', '--entrypoint', 'node', $postizImage, '-')
+$catalogJson = Get-Content -Raw tests/postiz-contract.cjs | docker @postizArgs
+if ($LASTEXITCODE -ne 0) { throw 'Postiz capability discovery failed.' }
+[IO.File]::WriteAllText($postizCatalog, [string]$catalogJson)
+node tests/postiz-contract-payloads.mjs $postizCatalog | docker @postizArgs
+```
+
+The upstream Kick provider exposes a settings class with no validation metadata. Postiz v2.26.0 accepts drafts for Kick and rejects scheduling before creating any posts. The plugin surfaces that failure and keeps the draft editable. Removing the optional empty DTO from the provider in an isolated diagnostic run made all 70 payloads pass. The distributed Postiz image still needs an upstream fix. [Kick settings class in Postiz](https://github.com/gitroomhq/postiz-app/blob/v2.26.0/libraries/nestjs-libraries/src/dtos/posts/providers-settings/kick.dto.ts)
 
 ## Community submission
 

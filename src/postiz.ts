@@ -66,6 +66,16 @@ export function createPayload(draft: Draft, accounts: Account[], scheduledFor?: 
   };
 }
 
+export function attachUploadedMedia(payload: PostPayload, draft: Draft, uploads: ReadonlyMap<string, UploadedMedia>) {
+  for (const post of payload.posts) {
+    post.value[0].image = attachmentsFor(draft, post.settings.__type).map(attachment => {
+      const media = uploads.get(attachment.path);
+      if (!media) throw Error("Missing media receipt for " + attachment.name + ".");
+      return media;
+    });
+  }
+}
+
 function items(value: unknown): unknown[] | undefined {
   return Array.isArray(value) ? value : undefined;
 }
@@ -248,6 +258,17 @@ export class PostizClient {
     });
     if ([401, 404, 405, 413, 429].includes(response.status)) {
       throw new RejectedPost("Postiz rejected the request (HTTP " + response.status + ").");
+    }
+    if (response.status === 400) {
+      const detail = getObject(response.json);
+      const { statusCode, provider, name, message } = detail ?? {};
+      if (statusCode === 400 && typeof name === "string" && typeof message === "string" && message.trim() &&
+          typeof provider === "string" && payload.posts.some(post => post.settings.__type === provider)) {
+        if (provider === "kick" && message === "an unknown value was passed to the validate function") {
+          throw new RejectedPost("Postiz could not validate Kick scheduling on this server. You can still save the post as a draft.");
+        }
+        throw new RejectedPost(providerName(provider) + ": " + message.trim().slice(0, 500));
+      }
     }
     if (response.status < 200 || response.status >= 300) throw Error("Postiz returned HTTP " + response.status + ".");
     const rows = items(response.json);

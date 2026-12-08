@@ -20,7 +20,7 @@ Obsidian 1.11.4 or later and a Postiz account with public API access are require
 - Open the arrow beside **Schedule** to send to Postiz as an unscheduled draft instead.
 - **Calendar** reads your Postiz workspace's weekly schedule. It shows upcoming posts, published posts, and failures in a wide week grid or a narrow agenda. Select a queued post to move it back to a Postiz draft and cancel its publication. Use **Scheduled** for the next 90 days and **History** for publication activity from the last 30 days while writing.
 
-Channels, schemas, and visibility depend on the connected Postiz instance and the access granted by each platform. New provider identifiers discovered through the API can use the same workflow. Named fixtures cover the current documented providers. See [release verification](RELEASE.md) for live coverage.
+Channels, schemas, and visibility depend on the connected Postiz instance and the access granted by each platform. New provider identifiers discovered through the API can use the same workflow. Postiz v2.26.0 accepts Kick drafts and rejects Kick scheduling because of a server-side validation error. See [release verification](RELEASE.md) for the tested versions and channels.
 
 ## Data and network use
 

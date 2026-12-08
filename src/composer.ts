@@ -4,7 +4,7 @@ import {
   DraftStore, draftTitle, effectiveText, hasContent, newDraft, replyAudiences, allDraftText, repliesFor, attachmentsFor,
   type Channel, type Draft, type OpenDraft, type ReplyAudience
 } from "./drafts";
-import { createPayload, PostizHttpError, RejectedPost, type DeliveryMode, type PostPayload, type RemotePost } from "./postiz";
+import { attachUploadedMedia, createPayload, PostizHttpError, RejectedPost, type DeliveryMode, type PostPayload, type RemotePost } from "./postiz";
 import { countText, providerName, standardLengths, threadProviders, type Account, type Capabilities } from "./providers";
 import { ChannelSettingsModal } from "./channel-settings";
 import { MediaLibrary } from "./media-library";
@@ -1279,13 +1279,7 @@ export class Composer extends ItemView {
       await this.flush();
       if (scheduledFor) requireFuture(new Date(scheduledFor));
       const images = await this.uploadedImages(client, payload, status);
-      for (const post of payload.posts) {
-        post.value[0].image = attachmentsFor(draft, post.settings.__type).map(attachment => {
-          const image = images.get(attachment.path);
-          if (!image) throw Error("Missing media receipt for " + attachment.name + ".");
-          return image;
-        });
-      }
+      attachUploadedMedia(payload, draft, images);
 
       draft.delivery = pending;
       this.changed();
